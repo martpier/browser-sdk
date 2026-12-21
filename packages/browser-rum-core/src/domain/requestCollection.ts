@@ -31,6 +31,7 @@ export interface CustomContext {
   spanId?: SpanIdentifier
   traceId?: TraceIdentifier
   traceSampled?: boolean
+  rulePsr?: number
 }
 export interface RumFetchStartContext extends FetchStartContext, CustomContext {}
 export interface RumFetchResolveContext extends FetchResolveContext, CustomContext {}
@@ -53,6 +54,7 @@ export interface RequestCompleteEvent {
   spanId?: SpanIdentifier
   traceId?: TraceIdentifier
   traceSampled?: boolean
+  rulePsr?: number
   xhr?: XMLHttpRequest
   response?: Response
   input?: unknown
