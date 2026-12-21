@@ -87,14 +87,14 @@ describe('remoteConfiguration', () => {
       return refresh
     }
 
-    it('refreshes every ten minutes and revalidates the browser cache', async () => {
+    it('refreshes every ten minutes', async () => {
       const fetchSpy = withResponse({ rum: { applicationId: 'xxx', traceSampleRate: 25 } })
       startRefresh()
 
       await vi.advanceTimersByTimeAsync(10 * ONE_MINUTE - 1)
       expect(fetchSpy).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
-      expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/refresh-config.json', { cache: 'no-cache' })
+      expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/refresh-config.json', undefined)
       expect(configuration.traceSampleRate).toBe(25)
       expect(configuration.rulePsr).toBe(0.25)
 

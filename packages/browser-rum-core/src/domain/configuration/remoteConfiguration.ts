@@ -106,7 +106,7 @@ export function startTraceSampleRateRefresh(configuration: RumConfiguration) {
 
   let stopped = false
   const interval = setInterval(() => {
-    fetchRemoteConfiguration(configuration, { cache: 'no-cache' })
+    fetchRemoteConfiguration(configuration)
       .then((result) => {
         const traceSampleRate = result.ok ? result.value.rum?.traceSampleRate : undefined
         if (!stopped && isPercentage(traceSampleRate)) {
@@ -348,13 +348,12 @@ function parseLastModified(response: Response): number | undefined {
 }
 
 export async function fetchRemoteConfiguration(
-  configuration: RemoteConfigurationEndpoint,
-  requestInit?: RequestInit
+  configuration: RemoteConfigurationEndpoint
 ): Promise<FetchRemoteConfigurationResult> {
   let response: Response | undefined
   let remoteConfiguration: RemoteConfiguration | undefined
   try {
-    response = await fetch(buildEndpoint(configuration), requestInit)
+    response = await fetch(buildEndpoint(configuration))
     if (response.ok) {
       remoteConfiguration = await response.json()
     }
