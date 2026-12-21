@@ -44,11 +44,6 @@ const SUPPORTED_RUM_FIELDS: Array<keyof RumInitConfiguration> = [
   'allowedTrackingOrigins',
 ]
 
-type RemoteConfigurationEndpoint = Pick<
-  RumInitConfiguration,
-  'site' | 'remoteConfiguration' | 'remoteConfigurationId' | 'remoteConfigurationProxy'
->
-
 // type needed for switch on union
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 type SerializedRegex = { rcSerializedType: 'regex'; value: string }
@@ -348,7 +343,7 @@ function parseLastModified(response: Response): number | undefined {
 }
 
 export async function fetchRemoteConfiguration(
-  configuration: RemoteConfigurationEndpoint
+  configuration: RumInitConfiguration | RumConfiguration
 ): Promise<FetchRemoteConfigurationResult> {
   let response: Response | undefined
   let remoteConfiguration: RemoteConfiguration | undefined
@@ -379,11 +374,14 @@ export async function fetchRemoteConfiguration(
   }
 }
 
-export function getRemoteConfigurationId(configuration: RemoteConfigurationEndpoint): string | undefined {
-  return configuration.remoteConfiguration?.id ?? configuration.remoteConfigurationId
+export function getRemoteConfigurationId(configuration: RumInitConfiguration | RumConfiguration): string | undefined {
+  return (
+    ('remoteConfiguration' in configuration ? configuration.remoteConfiguration?.id : undefined) ??
+    configuration.remoteConfigurationId
+  )
 }
 
-export function buildEndpoint(configuration: RemoteConfigurationEndpoint) {
+export function buildEndpoint(configuration: RumInitConfiguration | RumConfiguration) {
   if (configuration.remoteConfigurationProxy) {
     return configuration.remoteConfigurationProxy
   }
