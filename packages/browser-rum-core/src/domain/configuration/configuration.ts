@@ -146,6 +146,7 @@ export interface RumInitConfiguration extends InitConfiguration {
    * current page load when the remote configuration cache is empty or unreadable (the background
    * fetch still runs to populate the cache for the next load). Ignored when `sync: true` is set
    * or when the legacy `remoteConfigurationId` field is used.
+   * Once RUM starts, only `traceSampleRate` is refreshed and reapplied every ten minutes.
    *
    * @internal
    */
@@ -616,6 +617,7 @@ export type RumConfiguration = Omit<
   trackResourceHeaders: MatchHeader[]
   allowedGraphQlUrls: GraphQlUrlOption[]
   remoteConfigurationId: string | undefined
+  remoteConfigurationProxy?: string | undefined
   sessionReplayCanvasRecording: CanvasRecordingConfiguration | undefined
 }
 
@@ -681,6 +683,7 @@ export function validateAndBuildRumConfiguration(
     trackResourceHeaders: validateAndBuildTrackResourceHeaders(initConfiguration),
     allowedGraphQlUrls: validateAndBuildGraphQlOptions(initConfiguration),
     remoteConfigurationId: getRemoteConfigurationId(initConfiguration),
+    remoteConfigurationProxy: initConfiguration.remoteConfigurationProxy,
   }
 }
 

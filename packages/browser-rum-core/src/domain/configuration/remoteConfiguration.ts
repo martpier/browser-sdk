@@ -1,11 +1,19 @@
 import type { createContextManager } from '@datadog/browser-core'
 import type { Context } from '@datadog/js-core/util'
 import { display, mapValues, getCookie, addTelemetryMetrics, TelemetryMetrics } from '@datadog/browser-core'
-import { isIndexableObject, extractRegexMatch } from '@datadog/js-core/util'
+import {
+  isIndexableObject,
+  extractRegexMatch,
+  isPercentage,
+  setInterval,
+  clearInterval,
+  noop,
+} from '@datadog/js-core/util'
+import { ONE_MINUTE } from '@datadog/js-core/time'
 import { fetch } from '@datadog/js-core/dom'
 import { monitorError } from '@datadog/js-core/monitor'
 import { buildEndpointUrl } from '@datadog/js-core/transport'
-import type { RumInitConfiguration } from './configuration'
+import type { RumConfiguration, RumInitConfiguration } from './configuration'
 import type { RumSdkConfig, DynamicOption, ContextItem } from './remoteConfiguration.types'
 import { parseJsonPath } from './jsonPathParser'
 import type { RemoteConfigurationMetadata } from './remoteConfigurationCache'
@@ -84,6 +92,32 @@ export async function fetchAndApplyRemoteConfiguration(
   // monitor-until: forever
   addTelemetryMetrics(TelemetryMetrics.REMOTE_CONFIGURATION_METRIC_NAME, { metrics: metrics.get() })
   return rumInitConfiguration
+}
+
+export function startTraceSampleRateRefresh(configuration: RumConfiguration) {
+  if (!getRemoteConfigurationId(configuration)) {
+    return { stop: noop }
+  }
+
+  let stopped = false
+  const interval = setInterval(() => {
+    fetchRemoteConfiguration(configuration)
+      .then((result) => {
+        const traceSampleRate = result.ok ? result.value.rum?.traceSampleRate : undefined
+        if (!stopped && isPercentage(traceSampleRate)) {
+          configuration.traceSampleRate = traceSampleRate
+          configuration.rulePsr = traceSampleRate / 100
+        }
+      })
+      .catch(monitorError)
+  }, 10 * ONE_MINUTE)
+
+  return {
+    stop: () => {
+      stopped = true
+      clearInterval(interval)
+    },
+  }
 }
 
 export function applyRemoteConfiguration(
@@ -309,7 +343,7 @@ function parseLastModified(response: Response): number | undefined {
 }
 
 export async function fetchRemoteConfiguration(
-  configuration: RumInitConfiguration
+  configuration: RumInitConfiguration | RumConfiguration
 ): Promise<FetchRemoteConfigurationResult> {
   let response: Response | undefined
   let remoteConfiguration: RemoteConfiguration | undefined
@@ -340,11 +374,14 @@ export async function fetchRemoteConfiguration(
   }
 }
 
-export function getRemoteConfigurationId(configuration: RumInitConfiguration): string | undefined {
-  return configuration.remoteConfiguration?.id ?? configuration.remoteConfigurationId
+export function getRemoteConfigurationId(configuration: RumInitConfiguration | RumConfiguration): string | undefined {
+  return (
+    ('remoteConfiguration' in configuration ? configuration.remoteConfiguration?.id : undefined) ??
+    configuration.remoteConfigurationId
+  )
 }
 
-export function buildEndpoint(configuration: RumInitConfiguration) {
+export function buildEndpoint(configuration: RumInitConfiguration | RumConfiguration) {
   if (configuration.remoteConfigurationProxy) {
     return configuration.remoteConfigurationProxy
   }

@@ -131,7 +131,7 @@ function assembleResource(
   configuration: RumConfiguration
 ): RawRumEventCollectedData<RawRumResourceEvent> | undefined {
   const tracingInfo = request
-    ? computeRequestTracingInfo(request, configuration)
+    ? computeRequestTracingInfo(request)
     : computeResourceEntryTracingInfo(entry, configuration)
   if (!configuration.trackResources && !tracingInfo) {
     return
@@ -227,7 +227,7 @@ function getResourceDomainContext(
   }
 }
 
-function computeRequestTracingInfo(request: RequestCompleteEvent, configuration: RumConfiguration) {
+function computeRequestTracingInfo(request: RequestCompleteEvent) {
   const hasBeenTraced = request.traceSampled && request.traceId && request.spanId
   if (!hasBeenTraced) {
     return undefined
@@ -236,7 +236,9 @@ function computeRequestTracingInfo(request: RequestCompleteEvent, configuration:
     _dd: {
       span_id: request.spanId!.toString(),
       trace_id: request.traceId!.toString(),
-      rule_psr: configuration.rulePsr,
+      // Use the probability captured at request start: the shared configuration
+      // may have changed while the request was in flight.
+      rule_psr: request.rulePsr,
     },
   }
 }

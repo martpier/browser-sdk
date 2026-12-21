@@ -52,6 +52,7 @@ export function clearTracingIfNeeded(context: RumFetchResolveContext | RumXhrCom
     context.traceId = undefined
     context.spanId = undefined
     context.traceSampled = undefined
+    context.rulePsr = undefined
   }
 }
 
@@ -150,6 +151,7 @@ function injectHeadersIfTracingAllowed(
   }
 
   context.traceSampled = traceSampled
+  context.rulePsr = configuration.rulePsr
   context.traceId = createTraceIdentifier()
   context.spanId = createSpanIdentifier()
 
