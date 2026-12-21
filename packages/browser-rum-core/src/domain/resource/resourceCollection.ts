@@ -236,6 +236,8 @@ function computeRequestTracingInfo(request: RequestCompleteEvent) {
     _dd: {
       span_id: request.spanId!.toString(),
       trace_id: request.traceId!.toString(),
+      // Use the probability captured at request start: the shared configuration
+      // may have changed while the request was in flight.
       rule_psr: request.rulePsr,
     },
   }
