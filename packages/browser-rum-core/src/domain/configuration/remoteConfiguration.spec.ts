@@ -4,12 +4,9 @@ import { ONE_MINUTE } from '@datadog/js-core/time'
 import type { TimeStamp } from '@datadog/js-core/time'
 import { DefaultPrivacyLevel, display, setCookie, deleteCookie, createContextManager } from '@datadog/browser-core'
 import { INTAKE_SITE_US1 } from '@datadog/js-core/transport'
-import { interceptRequests, registerCleanupTask, mockClock, createSessionManagerMock } from '@datadog/browser-core/test'
+import { interceptRequests, registerCleanupTask } from '@datadog/browser-core/test'
 import { appendElement } from '../../../test'
-import type { RumFetchStartContext } from '../requestCollection'
-import { startTracer } from '../tracing/tracer'
-import type { RumConfiguration, RumInitConfiguration } from './configuration'
-import { validateAndBuildRumConfiguration } from './configuration'
+import type { RumInitConfiguration } from './configuration'
 import {
   type RumRemoteConfiguration,
   type RemoteConfiguration,
@@ -18,7 +15,6 @@ import {
   buildEndpoint,
   fetchRemoteConfiguration,
   getRemoteConfiguration,
-  startTraceSampleRateRefresh,
 } from './remoteConfiguration'
 import { buildCacheKey, CACHE_VERSION } from './remoteConfigurationCache'
 
@@ -62,126 +58,6 @@ export type _ = Assert<
 >
 
 describe('remoteConfiguration', () => {
-  describe('startTraceSampleRateRefresh', () => {
-    let configuration: RumConfiguration
-    let interceptor: ReturnType<typeof interceptRequests>
-
-    beforeEach(() => {
-      mockClock()
-      interceptor = interceptRequests()
-      configuration = validateAndBuildRumConfiguration({
-        ...DEFAULT_INIT_CONFIGURATION,
-        remoteConfigurationId: 'refresh-id',
-        remoteConfigurationProxy: '/refresh-config.json',
-        traceSampleRate: 100,
-      })!
-    })
-
-    function withResponse(value: RemoteConfiguration) {
-      return interceptor.withFetch(() => Promise.resolve({ ok: true, json: () => Promise.resolve(value) }))
-    }
-
-    function startRefresh() {
-      const refresh = startTraceSampleRateRefresh(configuration)
-      registerCleanupTask(refresh.stop)
-      return refresh
-    }
-
-    it('refreshes every ten minutes', async () => {
-      const fetchSpy = withResponse({ rum: { applicationId: 'xxx', traceSampleRate: 25 } })
-      startRefresh()
-
-      await vi.advanceTimersByTimeAsync(10 * ONE_MINUTE - 1)
-      expect(fetchSpy).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(1)
-      expect(fetchSpy).toHaveBeenCalledExactlyOnceWith('/refresh-config.json', undefined)
-      expect(configuration.traceSampleRate).toBe(25)
-      expect(configuration.rulePsr).toBe(0.25)
-
-      withResponse({ rum: { applicationId: 'xxx', traceSampleRate: 75 } })
-      await vi.advanceTimersByTimeAsync(10 * ONE_MINUTE)
-      expect(fetchSpy).toHaveBeenCalledTimes(2)
-      expect(configuration.traceSampleRate).toBe(75)
-    })
-
-    it('only reapplies the trace sample rate and its derived probability', async () => {
-      const initialConfiguration = { ...configuration }
-      withResponse({
-        rum: {
-          applicationId: 'other-app',
-          sessionSampleRate: 0,
-          sessionReplaySampleRate: 0,
-          traceSampleRate: 25,
-          trackResources: false,
-          allowedTracingUrls: [],
-          user: [{ key: 'id', value: { rcSerializedType: 'dynamic', strategy: 'js', path: 'otherUser' } }],
-        },
-        profiling: { sampleRate: 0 },
-      })
-      startRefresh()
-      await vi.advanceTimersByTimeAsync(10 * ONE_MINUTE)
-      expect(configuration).toEqual({ ...initialConfiguration, traceSampleRate: 25, rulePsr: 0.25 })
-    })
-
-    it('applies zero to new requests in the current session and preserves in-flight metadata', async () => {
-      configuration.allowedTracingUrls = [{ match: location.origin, propagatorTypes: ['datadog'] }]
-      const tracer = startTracer(
-        configuration,
-        createSessionManagerMock(),
-        createContextManager(),
-        createContextManager()
-      )
-      const inFlight: Partial<RumFetchStartContext> = { url: location.origin }
-      tracer.traceFetch(inFlight)
-      expect(inFlight.traceSampled).toBe(true)
-      expect(inFlight.rulePsr).toBe(1)
-
-      withResponse({ rum: { applicationId: 'xxx', traceSampleRate: 0 } })
-      startRefresh()
-      await vi.advanceTimersByTimeAsync(10 * ONE_MINUTE)
-      const nextRequest: Partial<RumFetchStartContext> = { url: location.origin }
-      tracer.traceFetch(nextRequest)
-      expect(nextRequest.traceId).toBeUndefined()
-      expect(nextRequest.init).toBeUndefined()
-      expect(configuration.rulePsr).toBe(0)
-      expect(inFlight.rulePsr).toBe(1)
-    })
-
-    it.each([undefined, '50', 101])('keeps the current rate when the refreshed value is %s', async (value) => {
-      withResponse({ rum: { applicationId: 'xxx', traceSampleRate: value as number } })
-      startRefresh()
-      await vi.advanceTimersByTimeAsync(10 * ONE_MINUTE)
-      expect(configuration.traceSampleRate).toBe(100)
-      expect(configuration.rulePsr).toBe(1)
-    })
-
-    it('stops refreshes and ignores an in-flight response after stopping', async () => {
-      let resolveFetch!: (value: unknown) => void
-      const fetchSpy = interceptor.withFetch(
-        () =>
-          new Promise((resolve) => {
-            resolveFetch = resolve
-          })
-      )
-      const { stop } = startRefresh()
-      await vi.advanceTimersByTimeAsync(10 * ONE_MINUTE)
-      expect(fetchSpy).toHaveBeenCalledTimes(1)
-      stop()
-      resolveFetch({ ok: true, json: () => Promise.resolve({ rum: { applicationId: 'xxx', traceSampleRate: 25 } }) })
-      await vi.advanceTimersByTimeAsync(10 * ONE_MINUTE)
-      expect(fetchSpy).toHaveBeenCalledTimes(1)
-      expect(configuration.traceSampleRate).toBe(100)
-    })
-
-    it('does not fetch when remote configuration is not enabled', async () => {
-      configuration.remoteConfigurationId = undefined
-      const fetchSpy = withResponse({ rum: { applicationId: 'xxx', traceSampleRate: 25 } })
-      startRefresh()
-      await vi.advanceTimersByTimeAsync(10 * ONE_MINUTE)
-      expect(fetchSpy).not.toHaveBeenCalled()
-    })
-  })
-
   describe('fetchRemoteConfiguration', () => {
     const configuration = { remoteConfigurationId: 'xxx' } as RumInitConfiguration
     let interceptor: ReturnType<typeof interceptRequests>
@@ -976,13 +852,13 @@ describe('remoteConfiguration', () => {
   describe('buildEndpoint', () => {
     it('should return the remote configuration endpoint', () => {
       const remoteConfigurationId = '0e008b1b-8600-4709-9d1d-f4edcfdf5587'
-      expect(buildEndpoint({ site: INTAKE_SITE_US1, remoteConfigurationId })).toEqual(
+      expect(buildEndpoint({ site: INTAKE_SITE_US1, remoteConfigurationId } as RumInitConfiguration)).toEqual(
         `https://sdk-configuration.browser-intake-datadoghq.com/v1/${remoteConfigurationId}.json`
       )
     })
 
     it('should return the remote configuration proxy', () => {
-      expect(buildEndpoint({ remoteConfigurationProxy: '/config' })).toEqual('/config')
+      expect(buildEndpoint({ remoteConfigurationProxy: '/config' } as RumInitConfiguration)).toEqual('/config')
     })
   })
 

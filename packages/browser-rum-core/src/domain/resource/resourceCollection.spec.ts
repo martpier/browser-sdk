@@ -1146,20 +1146,17 @@ describe('resourceCollection', () => {
       expect(privateFields.span_id).not.toBeDefined()
     })
 
-    it('should keep the request sampling rate when the configuration changes', () => {
+    it('should pull traceSampleRate from config if present', () => {
       const config = validateAndBuildRumConfiguration({
         clientToken: 'xxx',
         applicationId: 'xxx',
         traceSampleRate: 60,
       })!
       setupResourceCollection(config)
-      config.traceSampleRate = 25
-      config.rulePsr = 0.25
 
       notifyRequest({
         request: {
           traceSampled: true,
-          rulePsr: 0.6,
           spanId: createSpanIdentifier(),
           traceId: createTraceIdentifier(),
         },
@@ -1197,7 +1194,6 @@ describe('resourceCollection', () => {
       notifyRequest({
         request: {
           traceSampled: true,
-          rulePsr: 0,
           spanId: createSpanIdentifier(),
           traceId: createTraceIdentifier(),
         },
